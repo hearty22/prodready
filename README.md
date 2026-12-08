@@ -1,6 +1,7 @@
 # ProdReady
 
 [![CI](https://github.com/hearty22/prodready-/actions/workflows/ci.yml/badge.svg)](https://github.com/hearty22/prodready-/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@hearty22/prodready)](https://www.npmjs.com/package/@hearty22/prodready)
 
 Audit a repository for production readiness.
 
