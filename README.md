@@ -17,14 +17,14 @@ ProdReady gives you one report and a score you can put on a PR. Each finding exp
 ## Install
 
 ```bash
-pnpm add -D prodready
+pnpm add -D @hearty22/prodready
 pnpm exec prodready .
 ```
 
 Or run it without installing:
 
 ```bash
-pnpm dlx prodready .
+pnpm dlx @hearty22/prodready .
 ```
 
 Requires Node.js 22 or newer.

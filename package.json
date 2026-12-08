@@ -1,5 +1,5 @@
 {
-  "name": "prodready",
+  "name": "@hearty22/prodready",
   "version": "0.1.0",
   "description": "Audit repositories for production readiness.",
   "type": "module",
@@ -39,6 +39,9 @@
     "cli"
   ],
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
