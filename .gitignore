@@ -1,0 +1,9 @@
+node_modules/
+dist/*
+!dist/cli.js
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store

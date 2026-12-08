@@ -1,0 +1,56 @@
+{
+  "name": "prodready",
+  "version": "0.1.0",
+  "description": "Audit repositories for production readiness.",
+  "type": "module",
+  "private": true,
+  "author": "Facundo Escalante",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hearty22/prodready-.git"
+  },
+  "homepage": "https://github.com/hearty22/prodready-#readme",
+  "bugs": {
+    "url": "https://github.com/hearty22/prodready-/issues"
+  },
+  "bin": {
+    "prodready": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "dev": "tsx src/cli.ts",
+    "build": "tsup",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write ."
+  },
+  "keywords": [
+    "devops",
+    "devsecops",
+    "ci",
+    "production-readiness",
+    "cli"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
