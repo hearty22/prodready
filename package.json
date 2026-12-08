@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "description": "Audit repositories for production readiness.",
   "type": "module",
-  "private": true,
   "author": "Facundo Escalante",
   "repository": {
     "type": "git",
