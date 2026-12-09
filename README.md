@@ -1,6 +1,6 @@
 # ProdReady
 
-[![CI](https://github.com/hearty22/prodready-/actions/workflows/ci.yml/badge.svg)](https://github.com/hearty22/prodready-/actions/workflows/ci.yml)
+[![CI](https://github.com/hearty22/prodready/actions/workflows/ci.yml/badge.svg)](https://github.com/hearty22/prodready/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@hearty22/prodready)](https://www.npmjs.com/package/@hearty22/prodready)
 
 Audit a repository for production readiness.
@@ -106,7 +106,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: hearty22/prodready-@main
+      - uses: hearty22/prodready@main
         with:
           fail-under: 80
 ```

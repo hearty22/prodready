@@ -6,11 +6,11 @@
   "author": "Facundo Escalante",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/hearty22/prodready-.git"
+    "url": "git+https://github.com/hearty22/prodready.git"
   },
-  "homepage": "https://github.com/hearty22/prodready-#readme",
+  "homepage": "https://github.com/hearty22/prodready#readme",
   "bugs": {
-    "url": "https://github.com/hearty22/prodready-/issues"
+    "url": "https://github.com/hearty22/prodready/issues"
   },
   "bin": {
     "prodready": "./dist/cli.js"
