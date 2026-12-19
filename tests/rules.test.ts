@@ -284,6 +284,60 @@ describe("dockerfileRule", () => {
     await expect(dockerfileRule.run({ root })).resolves.toMatchObject({ status: "fail" });
   });
 
+  it("warns when the final stage exposes a port without a HEALTHCHECK", async () => {
+    const root = await makeRepo({
+      Dockerfile: [
+        "FROM node:22 AS build",
+        "FROM node:22",
+        "USER node",
+        "EXPOSE 3000",
+        'CMD ["node", "server.js"]',
+      ].join("\n"),
+    });
+    const result = await dockerfileRule.run({ root });
+    expect(result.status).toBe("warn");
+    expect(result.findings).toEqual([
+      expect.objectContaining({
+        severity: "warning",
+        path: "Dockerfile",
+        message: expect.stringMatching(/HEALTHCHECK/),
+      }),
+    ]);
+  });
+
+  it("passes when an exposed port has a HEALTHCHECK", async () => {
+    const root = await makeRepo({
+      Dockerfile: [
+        "FROM node:22 AS build",
+        "FROM node:22",
+        "USER node",
+        "EXPOSE 3000",
+        "HEALTHCHECK --interval=30s CMD wget -qO- http://localhost:3000/health || exit 1",
+        'CMD ["node", "server.js"]',
+      ].join("\n"),
+    });
+    await expect(dockerfileRule.run({ root })).resolves.toEqual({
+      status: "pass",
+      findings: [],
+    });
+  });
+
+  it("ignores EXPOSE in an earlier build stage when the final stage has no EXPOSE", async () => {
+    const root = await makeRepo({
+      Dockerfile: [
+        "FROM node:22 AS build",
+        "EXPOSE 9229",
+        "FROM node:22",
+        "USER node",
+        'CMD ["node", "server.js"]',
+      ].join("\n"),
+    });
+    await expect(dockerfileRule.run({ root })).resolves.toEqual({
+      status: "pass",
+      findings: [],
+    });
+  });
+
   it("skips when there is no Dockerfile", async () => {
     const root = await makeRepo({});
     await expect(dockerfileRule.run({ root })).resolves.toMatchObject({ status: "skip" });

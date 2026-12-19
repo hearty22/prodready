@@ -8670,6 +8670,14 @@ var dockerfileRule = {
           fix: "Separate build and runtime stages to shrink the image."
         });
       }
+      if (finalStage.exposesPorts && !finalStage.hasHealthcheck) {
+        findings.push({
+          severity: "warning",
+          message: "Dockerfile exposes a port but defines no HEALTHCHECK.",
+          path,
+          fix: "Add a HEALTHCHECK instruction so the container runtime can detect unhealthy instances."
+        });
+      }
     }
     if (findings.some((finding) => finding.severity === "error")) {
       return { status: "fail", findings };
@@ -8690,7 +8698,13 @@ function parseDockerStages(content) {
       const baseImage = fromMatch[1];
       const alias = fromMatch[2]?.toLowerCase();
       const inheritedUser = aliasUsers.has(baseImage.toLowerCase()) ? aliasUsers.get(baseImage.toLowerCase()) : /:nonroot(?:$|@)/i.test(baseImage) ? "nonroot" : void 0;
-      const stage = { baseImage, alias, user: inheritedUser };
+      const stage = {
+        baseImage,
+        alias,
+        user: inheritedUser,
+        exposesPorts: false,
+        hasHealthcheck: false
+      };
       stages.push(stage);
       if (alias) aliasUsers.set(alias, stage.user);
       continue;
@@ -8701,6 +8715,15 @@ function parseDockerStages(content) {
       current.user = userMatch[1];
       if (current.alias) {
         aliasUsers.set(current.alias, current.user);
+      }
+    }
+    if (stages.length > 0) {
+      const current = stages[stages.length - 1];
+      if (/^EXPOSE\b/i.test(instruction)) {
+        current.exposesPorts = true;
+      }
+      if (/^HEALTHCHECK\s+(?!NONE\b)/i.test(instruction)) {
+        current.hasHealthcheck = true;
       }
     }
   }

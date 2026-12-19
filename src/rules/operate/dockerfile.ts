@@ -6,6 +6,8 @@ interface DockerStage {
   baseImage: string;
   alias?: string;
   user?: string;
+  exposesPorts: boolean;
+  hasHealthcheck: boolean;
 }
 
 export const dockerfileRule: Rule = {
@@ -64,6 +66,15 @@ export const dockerfileRule: Rule = {
           fix: "Separate build and runtime stages to shrink the image.",
         });
       }
+
+      if (finalStage.exposesPorts && !finalStage.hasHealthcheck) {
+        findings.push({
+          severity: "warning",
+          message: "Dockerfile exposes a port but defines no HEALTHCHECK.",
+          path,
+          fix: "Add a HEALTHCHECK instruction so the container runtime can detect unhealthy instances.",
+        });
+      }
     }
 
     if (findings.some((finding) => finding.severity === "error")) {
@@ -102,7 +113,13 @@ function parseDockerStages(content: string): DockerStage[] {
           ? "nonroot"
           : undefined;
 
-      const stage: DockerStage = { baseImage, alias, user: inheritedUser };
+      const stage: DockerStage = {
+        baseImage,
+        alias,
+        user: inheritedUser,
+        exposesPorts: false,
+        hasHealthcheck: false,
+      };
       stages.push(stage);
       if (alias) aliasUsers.set(alias, stage.user);
       continue;
@@ -114,6 +131,16 @@ function parseDockerStages(content: string): DockerStage[] {
       current.user = userMatch[1]!;
       if (current.alias) {
         aliasUsers.set(current.alias, current.user);
+      }
+    }
+
+    if (stages.length > 0) {
+      const current = stages[stages.length - 1]!;
+      if (/^EXPOSE\b/i.test(instruction)) {
+        current.exposesPorts = true;
+      }
+      if (/^HEALTHCHECK\s+(?!NONE\b)/i.test(instruction)) {
+        current.hasHealthcheck = true;
       }
     }
   }
