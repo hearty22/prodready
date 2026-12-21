@@ -71,6 +71,7 @@ ProdReady needs no config by default, and automatically loads `.prodready.yml` (
 failUnder: 80
 ignore:
   - "fixtures/**"
+  - "!fixtures/keep/**"
   - "docs/examples/**"
 rules:
   docs/license: off
@@ -79,6 +80,8 @@ rules:
   tests/present:
     weight: 20
 ```
+
+The last matching ignore pattern wins. Quote a pattern starting with `!` in YAML to re-include a file or directory, such as `"!fixtures/keep/**"` above. Negations do not override built-in directory exclusions such as `node_modules`.
 
 Disabled rules appear in the report as `skip` (`Rule disabled by configuration.`) so exclusions stay visible in pull request reviews while their weight is excluded from the score. The CLI flag `--fail-under` overrides `failUnder` from the config, and invalid configs (unknown options or rule IDs) exit with code 2.
 

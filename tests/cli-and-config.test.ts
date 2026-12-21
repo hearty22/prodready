@@ -60,6 +60,38 @@ describe("filesystem helpers & ignore matching", () => {
     expect(isIgnored("src/index.ts")).toBe(false);
   });
 
+  it("re-includes paths only where a later negated ignore rule matches", () => {
+    const isIgnored = compileIgnoreMatcher([
+      "fixtures/**",
+      "!fixtures/keep/**",
+      "fixtures/keep/private/**",
+    ]);
+    expect(isIgnored("fixtures/a.ts")).toBe(true);
+    expect(isIgnored("fixtures/keep/b.ts")).toBe(false);
+    expect(isIgnored("fixtures/keep/private/c.ts")).toBe(true);
+    expect(compileIgnoreMatcher(["!fixtures/**"])("fixtures/a.ts")).toBe(false);
+    expect(compileIgnoreMatcher(["\\!literal"])("!literal")).toBe(true);
+  });
+
+  it("walks an ignored directory to find explicitly re-included descendants", async () => {
+    const root = await makeRepo({
+      "fixtures/a.ts": "ignored",
+      "fixtures/skip/nested.ts": "inherited ignore",
+      "fixtures/keep/b.ts": "kept",
+      "fixtures/keep/private/c.ts": "ignored again",
+      "node_modules/example/index.ts": "built-in ignore",
+    });
+
+    const fs = await createScanFs(root, {
+      ignore: ["fixtures/*", "!fixtures/keep/**", "fixtures/keep/private/**", "!node_modules/**"],
+    });
+
+    expect(fs.files).toEqual(["fixtures/keep/b.ts"]);
+    expect(await fs.readText("fixtures/skip/nested.ts")).toBeUndefined();
+    expect(await fs.readText("fixtures/keep/b.ts")).toBe("kept");
+    expect(await fs.pathExists("fixtures/keep/private/c.ts")).toBe(false);
+  });
+
   it("records readdir permission errors instead of silently returning clean", async () => {
     if (process.platform === "win32" || process.getuid?.() === 0) return;
 

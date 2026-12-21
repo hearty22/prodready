@@ -7617,22 +7617,47 @@ async function validateRootDirectory(root) {
     throw new InvalidTargetError(`Invalid target "${root}": path is not a directory.`);
   }
 }
-function compileIgnoreMatcher(patterns = []) {
-  const matchers = [];
+function compileIgnoreRules(patterns = []) {
+  const rules2 = [];
   for (const raw of patterns) {
-    const cleaned = toPosixPath(raw.trim()).replace(/^(?:\.\/|\/)+/, "").replace(/\/+$/, "");
-    if (!cleaned || cleaned.startsWith("#")) continue;
-    if (!/[*?[\]]/.test(cleaned)) {
-      matchers.push((relPath) => relPath === cleaned || relPath.startsWith(`${cleaned}/`));
-      continue;
-    }
-    const regex = globToRegExp(cleaned);
-    matchers.push((relPath) => regex.test(relPath));
+    const pattern = raw.trim();
+    if (!pattern || pattern.startsWith("#")) continue;
+    const negated = pattern.startsWith("!");
+    const cleaned = toPosixPath(negated || pattern.startsWith("\\!") ? pattern.slice(1) : pattern).replace(/^(?:\.\/|\/)+/, "").replace(/\/+$/, "");
+    if (!cleaned || !negated && cleaned.startsWith("#")) continue;
+    const segments = cleaned.split("/");
+    const firstGlob = segments.findIndex((segment) => /[*?[\]]/.test(segment));
+    const prefix = firstGlob < 0 ? cleaned : segments.slice(0, firstGlob).join("/");
+    const regex = firstGlob < 0 ? void 0 : globToRegExp(cleaned);
+    const matches = regex ? (relPath) => regex.test(relPath) : (relPath) => relPath === cleaned || relPath.startsWith(`${cleaned}/`);
+    rules2.push({ matches, negated, prefix });
   }
-  if (matchers.length === 0) return () => false;
-  return (relPath) => {
-    const normalized = toPosixPath(relPath).replace(/^(?:\.\/|\/)+/, "");
-    return matchers.some((match) => match(normalized));
+  const hasNegation = rules2.some((rule) => rule.negated);
+  function lastMatch(relPath) {
+    const paths = [relPath];
+    if (hasNegation) {
+      for (let i = relPath.lastIndexOf("/"); i > 0; i = relPath.lastIndexOf("/", i - 1)) {
+        paths.push(relPath.slice(0, i));
+      }
+    }
+    for (let i = rules2.length - 1; i >= 0; i -= 1) {
+      if (paths.some(rules2[i].matches)) return i;
+    }
+    return -1;
+  }
+  return {
+    isIgnored(relPath) {
+      const normalized = toPosixPath(relPath).replace(/^(?:\.\/|\/)+/, "");
+      const rule = rules2[lastMatch(normalized)];
+      return rule?.negated === false;
+    },
+    canSkipDirectory(relPath) {
+      const index = lastMatch(relPath);
+      if (rules2[index]?.negated !== false) return false;
+      return !rules2.slice(index + 1).some(
+        ({ negated, prefix }) => negated && (!prefix || prefix === relPath || prefix.startsWith(`${relPath}/`) || relPath.startsWith(`${prefix}/`))
+      );
+    }
   };
 }
 function globToRegExp(glob) {
@@ -7669,7 +7694,7 @@ function globToRegExp(glob) {
   return new RegExp(pattern);
 }
 async function createScanFs(root, options = {}) {
-  const isIgnored = compileIgnoreMatcher(options.ignore);
+  const { isIgnored, canSkipDirectory } = compileIgnoreRules(options.ignore);
   const files = [];
   const fsErrors = [];
   const seenErrors = /* @__PURE__ */ new Set();
@@ -7699,7 +7724,7 @@ async function createScanFs(root, options = {}) {
       const fullPath = join2(directory, entry.name);
       const relPath = toPosixPath(relative(root, fullPath));
       if (entry.isDirectory()) {
-        if (IGNORED_DIRECTORIES.has(entry.name) || isIgnored(relPath)) continue;
+        if (IGNORED_DIRECTORIES.has(entry.name) || canSkipDirectory(relPath)) continue;
         await walk(fullPath);
         continue;
       }
