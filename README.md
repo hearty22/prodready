@@ -53,6 +53,7 @@ prodready [path] [options]
 | `-f, --format <terminal\|markdown\|json>` | Output format. Defaults to `terminal`.                             |
 | `-c, --config <path>`                     | Path to config file. Auto-discovers `.prodready.yml` when omitted. |
 | `--fail-under <score>`                    | Exit with code 1 when the score is below the threshold.            |
+| `--list-rules`                            | List rule IDs, categories, and weights without scanning.           |
 | `-h, --help`                              | Show usage.                                                        |
 | `-v, --version`                           | Show the version.                                                  |
 

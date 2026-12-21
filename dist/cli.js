@@ -9998,6 +9998,7 @@ Options:
                                 Output format (default: terminal)
   -c, --config <path>           Path to config file (default: .prodready.yml)
       --fail-under <score>      Exit 1 when the score is below this value
+      --list-rules              List registered rules, categories, and weights
   -h, --help                    Show this help
   -v, --version                 Show the version
 
@@ -10019,6 +10020,7 @@ async function runCli(argv, io = defaultIo) {
         format: { type: "string", short: "f", default: "terminal" },
         config: { type: "string", short: "c" },
         "fail-under": { type: "string" },
+        "list-rules": { type: "boolean" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" }
       }
@@ -10034,6 +10036,12 @@ async function runCli(argv, io = defaultIo) {
   }
   if (values.version) {
     io.stdout(VERSION);
+    return 0;
+  }
+  if (values["list-rules"]) {
+    for (const { id, category, weight } of rules) {
+      io.stdout(`${id}	${category}	${weight}`);
+    }
     return 0;
   }
   const format = values.format;

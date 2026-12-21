@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { runCli } from "../src/cli";
 import { compileIgnoreMatcher, createScanFs, toPosixPath } from "../src/core/fs";
+import { rules } from "../src/rules";
 
 const execFileAsync = promisify(execFile);
 const directories: string[] = [];
@@ -108,6 +109,15 @@ describe("filesystem helpers & ignore matching", () => {
 });
 
 describe("CLI & .prodready.yml configuration", () => {
+  it("lists all registered rules without scanning the target", async () => {
+    const root = await makeRepo({});
+    const io = captureIo();
+    expect(await runCli([join(root, "missing"), "--list-rules"], io)).toBe(0);
+    const expected = rules.map(({ id, category, weight }) => `${id}\t${category}\t${weight}`);
+    expect(io.out).toEqual(expected);
+    expect(io.err).toEqual([]);
+  });
+
   it.each([
     ["--help", "Usage:"],
     ["--version", /^\d+\.\d+\.\d+/],
