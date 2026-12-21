@@ -76,6 +76,52 @@ describe("filesystem helpers & ignore matching", () => {
 });
 
 describe("CLI & .prodready.yml configuration", () => {
+  it.each([
+    ["--help", "Usage:"],
+    ["--version", /^\d+\.\d+\.\d+/],
+  ])("prints %s and exits successfully", async (flag, output) => {
+    const io = captureIo();
+
+    expect(await runCli([flag], io)).toBe(0);
+    expect(io.out.join("\n")).toMatch(output);
+    expect(io.err).toEqual([]);
+  });
+
+  it.each([
+    [["--format", "xml"], "Unknown format: xml"],
+    [["--fail-under", "invalid"], "--fail-under must be a number between 0 and 100"],
+    [["--fail-under=-1"], "--fail-under must be a number between 0 and 100"],
+    [["--fail-under", "101"], "--fail-under must be a number between 0 and 100"],
+  ])("rejects invalid arguments %j", async (args, message) => {
+    const io = captureIo();
+
+    expect(await runCli(args, io)).toBe(2);
+    expect(io.err.join("\n")).toContain(message);
+    expect(io.out).toEqual([]);
+  });
+
+  it.each([
+    ["unknownKey: true", 'Unknown option "unknownKey"'],
+    ["rules: [", "Invalid YAML"],
+  ])("reports invalid .prodready.yml content: %s", async (config, message) => {
+    const root = await makeRepo({ ".prodready.yml": config });
+    const io = captureIo();
+
+    expect(await runCli([root], io)).toBe(2);
+    expect(io.err.join("\n")).toContain(message);
+    expect(io.err.join("\n")).toContain(".prodready.yml");
+    expect(io.out).toEqual([]);
+  });
+
+  it("reports an explicitly requested config file that does not exist", async () => {
+    const root = await makeRepo({});
+    const io = captureIo();
+
+    expect(await runCli([root, "--config", "missing.yml"], io)).toBe(2);
+    expect(io.err.join("\n")).toMatch(/Cannot load config.*missing\.yml/i);
+    expect(io.out).toEqual([]);
+  });
+
   it("exits with code 2 when target path does not exist or is a file", async () => {
     const missingIo = captureIo();
     const missingCode = await runCli(["/tmp/prodready-definitely-missing-path"], missingIo);
