@@ -10,6 +10,7 @@ import { lockfileRule } from "../src/rules/build/lockfile";
 import { licenseRule } from "../src/rules/docs/license";
 import { readmeRule } from "../src/rules/docs/readme";
 import { dockerfileRule } from "../src/rules/operate/dockerfile";
+import { ciPermissionsRule } from "../src/rules/security/ci-permissions";
 import { containerScanRule } from "../src/rules/security/container-scan";
 import { dependencyAuditRule } from "../src/rules/security/dependency-audit";
 import { envFilesRule } from "../src/rules/security/env-files";
@@ -813,5 +814,64 @@ describe("sbomRule", () => {
       ".github/workflows/ci.yml": "jobs:\n  test:\n    steps:\n      - run: pnpm test\n",
     });
     await expect(sbomRule.run({ root })).resolves.toMatchObject({ status: "fail" });
+  });
+});
+
+describe("ciPermissionsRule", () => {
+  it("warns when a GitHub workflow has no top-level permissions", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml": "jobs:\n  test:\n    steps:\n      - run: pnpm test\n",
+    });
+    await expect(ciPermissionsRule.run({ root })).resolves.toMatchObject({
+      status: "warn",
+      findings: [expect.objectContaining({ path: ".github/workflows/ci.yml" })],
+    });
+  });
+
+  it("passes when a workflow declares permissions contents: read", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml":
+        "permissions:\n  contents: read\njobs:\n  test:\n    steps:\n      - run: pnpm test\n",
+    });
+    await expect(ciPermissionsRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("passes when a workflow declares an empty permissions map", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml":
+        "permissions: {}\njobs:\n  test:\n    steps:\n      - run: pnpm test\n",
+    });
+    await expect(ciPermissionsRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("does not accept job-level permissions as a top-level permissions block", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml":
+        "jobs:\n  test:\n    permissions:\n      contents: read\n    steps:\n      - run: pnpm test\n",
+    });
+    await expect(ciPermissionsRule.run({ root })).resolves.toMatchObject({ status: "warn" });
+  });
+
+  it("warns for each workflow missing permissions", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml": "jobs:\n  test:\n    steps:\n      - run: pnpm test\n",
+      ".github/workflows/release.yml":
+        "permissions:\n  contents: write\njobs:\n  release:\n    steps:\n      - run: echo release\n",
+      ".github/workflows/lint.yml": "jobs:\n  lint:\n    steps:\n      - run: pnpm lint\n",
+    });
+    await expect(ciPermissionsRule.run({ root })).resolves.toMatchObject({
+      status: "warn",
+      findings: [
+        expect.objectContaining({ path: ".github/workflows/ci.yml" }),
+        expect.objectContaining({ path: ".github/workflows/lint.yml" }),
+      ],
+    });
+  });
+
+  it("skips repositories without GitHub Actions workflows", async () => {
+    const root = await makeRepo({
+      ".gitlab-ci.yml": "test:\n  script:\n    - pnpm test\n",
+    });
+    await expect(ciPermissionsRule.run({ root })).resolves.toMatchObject({ status: "skip" });
   });
 });

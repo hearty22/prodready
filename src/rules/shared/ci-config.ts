@@ -14,10 +14,16 @@ export interface CiStep {
   inputs?: Record<string, string>;
 }
 
+export interface GitHubWorkflow {
+  file: string;
+  hasPermissions: boolean;
+}
+
 export interface ParsedCiConfig {
   files: string[];
   steps: CiStep[];
   parseErrors: Array<{ file: string; message: string }>;
+  githubWorkflows: GitHubWorkflow[];
 }
 
 const GITLAB_RESERVED_KEYS = new Set([
@@ -43,6 +49,7 @@ export async function loadCiConfig(fs: ScanFs): Promise<ParsedCiConfig> {
 
   const steps: CiStep[] = [];
   const parseErrors: Array<{ file: string; message: string }> = [];
+  const githubWorkflows: GitHubWorkflow[] = [];
 
   for (const { file, provider } of candidates) {
     const content = await fs.readText(file);
@@ -63,6 +70,13 @@ export async function loadCiConfig(fs: ScanFs): Promise<ParsedCiConfig> {
 
     if (provider === "github-actions") {
       extractGitHubSteps(file, doc, steps);
+      githubWorkflows.push({
+        file,
+        hasPermissions:
+          Object.hasOwn(doc, "permissions") &&
+          doc.permissions !== null &&
+          doc.permissions !== undefined,
+      });
     } else if (provider === "gitlab-ci") {
       extractGitLabSteps(file, doc, steps);
     } else if (provider === "circleci") {
@@ -78,6 +92,7 @@ export async function loadCiConfig(fs: ScanFs): Promise<ParsedCiConfig> {
     files: candidates.map((item) => item.file),
     steps,
     parseErrors,
+    githubWorkflows,
   };
 }
 

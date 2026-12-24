@@ -2,7 +2,7 @@
 
 # ProdReady
 
-**Audit any repository for production readiness. One score, sixteen rules and a concrete fix for every finding.**
+**Audit any repository for production readiness. One score, seventeen rules and a concrete fix for every finding.**
 
 [![CI](https://github.com/hearty22/prodready/actions/workflows/ci.yml/badge.svg)](https://github.com/hearty22/prodready/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@hearty22/prodready)](https://www.npmjs.com/package/@hearty22/prodready)
@@ -22,7 +22,7 @@ Production readiness lives in a dozen places: CI config, tests, lockfiles, Docke
 
 ProdReady performs a **static audit** of a repository, structurally inspecting configs and files (without executing untrusted code) and returning **one score with a list of fixes**. It runs locally and in CI. No server, no account, no telemetry.
 
-- **16 deterministic rules** across build, tests, docs, operations and security.
+- **17 deterministic rules** across build, tests, docs, operations and security.
 - **Structural checks & scan integrity**: parses CI YAML and Docker stages instead of naive grep, and downgrades rules if unreadable paths make a scan incomplete.
 - **Actionable findings**: every failure explains the problem and the fix.
 - **Three output formats**: terminal, Markdown and JSON.
@@ -94,7 +94,7 @@ ProdReady v<version>
 
 ✓ Build        20/20  (100%)
 ✓ Tests        16/16  (100%)
-✗ Security     22/62  (35%)
+✗ Security     25/68  (37%)
 - Operate      n/a      (no rules)
 ✓ Docs         12/12  (100%)
 
@@ -122,6 +122,10 @@ ProdReady v<version>
 ✗ Software bill of materials
     No SBOM artifact found and no SBOM generation step in CI.
     fix: Generate a CycloneDX or SPDX SBOM in CI (for example with Syft, Trivy, or cdxgen), or commit a valid SBOM file.
+! CI workflow permissions
+    GitHub Actions workflow has no top-level permissions block.
+    at .github/workflows/ci.yml
+    fix: Add top-level permissions (for example, permissions: contents: read) to grant only required access.
 ✗ Security policy
     No SECURITY.md found.
     fix: Add a security policy with a private reporting channel.
@@ -130,8 +134,8 @@ ProdReady v<version>
     No automated dependency update config found.
     fix: Add Dependabot or Renovate to keep dependencies current.
 
-Score: 64/100
-7 passed, 0 warnings, 6 failed, 3 skipped
+Score: 63/100
+7 passed, 1 warnings, 6 failed, 3 skipped
 ```
 
 ## GitHub Action
@@ -185,6 +189,7 @@ The Action runs the standalone `dist/cli.js` bundle on Node 22, posts or updates
 | `security/container-scan`   | Security |      6 | With a Dockerfile present, CI scans container images or configuration (Trivy, Grype, Docker Scout, or Snyk Container).        |
 | `security/sast`             | Security |      8 | CI runs static analysis (Semgrep, CodeQL, SonarQube, Snyk Code, Bandit, or gosec).                                            |
 | `security/sbom`             | Security |      6 | A valid CycloneDX or SPDX SBOM is committed, or CI generates one (Syft, Trivy, cdxgen, Anchore SBOM Action, or similar).      |
+| `security/ci-permissions`   | Security |      6 | Every GitHub Actions workflow declares a top-level `permissions` block; other CI providers are skipped.                       |
 | `security/policy`           | Security |      6 | `SECURITY.md` exists with content.                                                                                            |
 | `security/env-files`        | Security |     10 | No committed `.env*` files (allowing `.env.example`/`.sample`); warns when unreadable directories.                            |
 | `security/updates`          | Security |      6 | Dependabot or Renovate is configured.                                                                                         |
@@ -209,7 +214,7 @@ src/
     ├── build/          # lockfile, CI, dockerignore
     ├── docs/           # README, license
     ├── operate/        # Dockerfile
-    ├── security/       # secrets, secret scanning, audit, container scan, SAST, SBOM, policy, env files, updates
+    ├── security/       # secrets, secret scanning, audit, container scan, SAST, SBOM, CI permissions, policy, env files, updates
     ├── shared/         # structural CI YAML parser and Dockerfile discovery
     └── tests/          # test files and package.json script checks
 ```

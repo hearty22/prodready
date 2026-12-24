@@ -4,6 +4,7 @@ import { lockfileRule } from "./build/lockfile";
 import { licenseRule } from "./docs/license";
 import { readmeRule } from "./docs/readme";
 import { dockerfileRule } from "./operate/dockerfile";
+import { ciPermissionsRule } from "./security/ci-permissions";
 import { containerScanRule } from "./security/container-scan";
 import { dependencyAuditRule } from "./security/dependency-audit";
 import { envFilesRule } from "./security/env-files";
@@ -30,6 +31,7 @@ export const rules: Rule[] = [
   containerScanRule,
   sastRule,
   sbomRule,
+  ciPermissionsRule,
   securityPolicyRule,
   envFilesRule,
   updatesRule,

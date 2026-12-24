@@ -183,6 +183,8 @@ describe("CLI & .prodready.yml configuration", () => {
       "README.md": `# Service\n\n${"Documentation ".repeat(25)}\n`,
       "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
       ".github/workflows/ci.yml": [
+        "permissions:",
+        "  contents: read",
         "jobs:",
         "  ci:",
         "    steps:",

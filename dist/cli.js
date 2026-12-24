@@ -8032,6 +8032,7 @@ async function loadCiConfig(fs) {
   }
   const steps = [];
   const parseErrors = [];
+  const githubWorkflows = [];
   for (const { file, provider } of candidates) {
     const content = await fs.readText(file);
     if (content === void 0) continue;
@@ -8048,6 +8049,10 @@ async function loadCiConfig(fs) {
     if (!isRecord(doc)) continue;
     if (provider === "github-actions") {
       extractGitHubSteps(file, doc, steps);
+      githubWorkflows.push({
+        file,
+        hasPermissions: Object.hasOwn(doc, "permissions") && doc.permissions !== null && doc.permissions !== void 0
+      });
     } else if (provider === "gitlab-ci") {
       extractGitLabSteps(file, doc, steps);
     } else if (provider === "circleci") {
@@ -8061,7 +8066,8 @@ async function loadCiConfig(fs) {
   return {
     files: candidates.map((item) => item.file),
     steps,
-    parseErrors
+    parseErrors,
+    githubWorkflows
   };
 }
 function detectProvider(file) {
@@ -8763,6 +8769,39 @@ function isRootOrUnsetUser(user) {
   const principal = user.split(":")[0]?.trim().toLowerCase() ?? "";
   return principal === "" || principal === "root" || principal === "0";
 }
+
+// src/rules/security/ci-permissions.ts
+var ciPermissionsRule = {
+  id: "security/ci-permissions",
+  title: "CI workflow permissions",
+  category: "security",
+  weight: 6,
+  async run(context) {
+    const fs = await getScanFs(context);
+    const ci = await loadCiConfig(fs);
+    if (ci.githubWorkflows.length === 0) {
+      return {
+        status: "skip",
+        findings: [
+          {
+            severity: "info",
+            message: "No GitHub Actions workflows found; permissions check skipped."
+          }
+        ]
+      };
+    }
+    const findings = ci.githubWorkflows.filter((workflow) => !workflow.hasPermissions).map((workflow) => ({
+      severity: "warning",
+      message: "GitHub Actions workflow has no top-level permissions block.",
+      path: workflow.file,
+      fix: "Add top-level permissions (for example, permissions: contents: read) to grant only required access."
+    }));
+    if (findings.length > 0) {
+      return { status: "warn", findings };
+    }
+    return { status: "pass", findings: [] };
+  }
+};
 
 // src/rules/security/container-scan.ts
 var CONTAINER_SCAN_RUN_PATTERNS = [
@@ -10281,6 +10320,7 @@ var rules = [
   containerScanRule,
   sastRule,
   sbomRule,
+  ciPermissionsRule,
   securityPolicyRule,
   envFilesRule,
   updatesRule
