@@ -180,7 +180,7 @@ The Action runs the standalone `dist/cli.js` bundle on Node 22, posts or updates
 | `docs/license`              | Docs     |      4 | A non-empty license file exists.                                                                                              |
 | `build/lockfile`            | Build    |      8 | Recognizes polyglot lockfiles (including Deno, Elixir, Dart, Gradle and CocoaPods); warns on same-ecosystem duplicates.       |
 | `build/ci`                  | Build    |     12 | A CI config exists (GitHub, GitLab, CircleCI, Azure, Bitbucket) and has an active test step.                                  |
-| `build/dockerignore`        | Build    |      4 | A `.dockerignore` covers every discovered Dockerfile.                                                                         |
+| `build/dockerignore`        | Build    |      4 | A `.dockerignore` covers every discovered Dockerfile and excludes existing `node_modules` and `.git`.                         |
 | `tests/present`             | Tests    |     16 | Test cases, annotations or `[tool.pytest.ini_options]` in the root `pyproject.toml`. Checks npm test scripts when applicable. |
 | `operate/dockerfile`        | Operate  |      8 | Multi-stage builds use a non-root `USER` and an active `HEALTHCHECK` for exposed ports, including inherited settings.         |
 | `security/secrets`          | Security |     12 | No obvious hardcoded secrets; warns when unreadable files make the scan incomplete.                                           |

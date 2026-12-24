@@ -507,6 +507,62 @@ describe("dockerignoreRule", () => {
     await expect(dockerignoreRule.run({ root })).resolves.toMatchObject({ status: "pass" });
   });
 
+  it("warns when .dockerignore is empty and heavy directories exist", async () => {
+    const root = await makeRepo({
+      Dockerfile: "FROM node:22",
+      ".dockerignore": "",
+      "node_modules/pkg/index.js": "module.exports = {};\n",
+      ".git/HEAD": "ref: refs/heads/main\n",
+    });
+    await expect(dockerignoreRule.run({ root })).resolves.toMatchObject({
+      status: "warn",
+      findings: [expect.objectContaining({ path: ".dockerignore" })],
+    });
+  });
+
+  it("passes when .dockerignore excludes existing node_modules and .git", async () => {
+    const root = await makeRepo({
+      Dockerfile: "FROM node:22",
+      ".dockerignore": "node_modules\n.git\n",
+      "node_modules/pkg/index.js": "module.exports = {};\n",
+      ".git/HEAD": "ref: refs/heads/main\n",
+    });
+    await expect(dockerignoreRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("accepts common anchor and glob patterns for heavy directories", async () => {
+    const root = await makeRepo({
+      Dockerfile: "FROM node:22",
+      ".dockerignore": "/node_modules/\n**/.git\n",
+      "node_modules/pkg/index.js": "module.exports = {};\n",
+      ".git/HEAD": "ref: refs/heads/main\n",
+    });
+    await expect(dockerignoreRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("warns when .dockerignore only excludes node_modules and .git exists", async () => {
+    const root = await makeRepo({
+      Dockerfile: "FROM node:22",
+      ".dockerignore": "node_modules\n",
+      "node_modules/pkg/index.js": "module.exports = {};\n",
+      ".git/HEAD": "ref: refs/heads/main\n",
+    });
+    await expect(dockerignoreRule.run({ root })).resolves.toMatchObject({
+      status: "warn",
+      findings: [expect.objectContaining({ path: ".dockerignore" })],
+    });
+  });
+
+  it("does not count comments or negations as exclusions", async () => {
+    const root = await makeRepo({
+      Dockerfile: "FROM node:22",
+      ".dockerignore": "# node_modules\n!node_modules\n.git\n",
+      "node_modules/pkg/index.js": "module.exports = {};\n",
+      ".git/HEAD": "ref: refs/heads/main\n",
+    });
+    await expect(dockerignoreRule.run({ root })).resolves.toMatchObject({ status: "warn" });
+  });
+
   it("fails with a nested Dockerfile and no .dockerignore", async () => {
     const root = await makeRepo({ "services/api/Dockerfile": "FROM node:22" });
     await expect(dockerignoreRule.run({ root })).resolves.toMatchObject({ status: "fail" });

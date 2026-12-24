@@ -7617,6 +7617,9 @@ async function validateRootDirectory(root) {
     throw new InvalidTargetError(`Invalid target "${root}": path is not a directory.`);
   }
 }
+function compileIgnoreMatcher(patterns = []) {
+  return compileIgnoreRules(patterns).isIgnored;
+}
 function compileIgnoreRules(patterns = []) {
   const rules2 = [];
   for (const raw of patterns) {
@@ -8442,6 +8445,30 @@ function getDockerfileDir(dockerfilePath) {
 }
 
 // src/rules/build/dockerignore.ts
+var REQUIRED_EXCLUSIONS = ["node_modules", ".git"];
+function candidateIgnoreFiles(dockerfile, dir) {
+  const localIgnore = dir === "." ? ".dockerignore" : `${dir}/.dockerignore`;
+  const specificIgnore = `${dockerfile}.dockerignore`;
+  return [.../* @__PURE__ */ new Set([specificIgnore, localIgnore, ".dockerignore"])];
+}
+async function existingRequiredExclusions(fs, dir) {
+  const existing = [];
+  for (const name of REQUIRED_EXCLUSIONS) {
+    const candidates = dir === "." ? [name] : [`${dir}/${name}`, name];
+    let found = false;
+    for (const candidate of candidates) {
+      if (await fs.pathExists(candidate)) {
+        found = true;
+        break;
+      }
+    }
+    if (found) existing.push(name);
+  }
+  return existing;
+}
+function isExcluded(name, isIgnored) {
+  return isIgnored(name) || isIgnored(`${name}/placeholder`);
+}
 var dockerignoreRule = {
   id: "build/dockerignore",
   title: "Docker build context",
@@ -8461,28 +8488,47 @@ var dockerignoreRule = {
         ]
       };
     }
-    const hasRootIgnore = await fs.pathExists(".dockerignore");
     const findings = [];
     for (const dockerfile of dockerfiles) {
       const dir = getDockerfileDir(dockerfile);
-      const localIgnore = dir === "." ? ".dockerignore" : `${dir}/.dockerignore`;
-      const specificIgnore = `${dockerfile}.dockerignore`;
-      if (hasRootIgnore || await fs.pathExists(localIgnore) || await fs.pathExists(specificIgnore)) {
+      const ignoreFile = await findIgnoreFile(fs, dockerfile, dir);
+      if (!ignoreFile) {
+        findings.push({
+          severity: "error",
+          message: `Dockerfile exists (${dockerfile}) but .dockerignore is missing.`,
+          path: dockerfile,
+          fix: "Add .dockerignore to keep node_modules, .git, and secrets out of the image context."
+        });
         continue;
       }
+      const required = await existingRequiredExclusions(fs, dir);
+      if (required.length === 0) continue;
+      const content = await fs.readText(ignoreFile);
+      const isIgnored = compileIgnoreMatcher((content ?? "").split(/\r?\n/));
+      const missing = required.filter((name) => !isExcluded(name, isIgnored));
+      if (missing.length === 0) continue;
       findings.push({
-        severity: "error",
-        message: `Dockerfile exists (${dockerfile}) but .dockerignore is missing.`,
-        path: dockerfile,
-        fix: "Add .dockerignore to keep node_modules, .git, and secrets out of the image context."
+        severity: "warning",
+        message: `${ignoreFile} does not exclude ${missing.join(", ")}.`,
+        path: ignoreFile,
+        fix: `Add ${missing.join(", ")} to ${ignoreFile} so heavy or sensitive paths stay out of the image context.`
       });
     }
-    if (findings.length > 0) {
+    if (findings.some((finding) => finding.severity === "error")) {
       return { status: "fail", findings };
+    }
+    if (findings.length > 0) {
+      return { status: "warn", findings };
     }
     return { status: "pass", findings: [] };
   }
 };
+async function findIgnoreFile(fs, dockerfile, dir) {
+  for (const candidate of candidateIgnoreFiles(dockerfile, dir)) {
+    if (await fs.pathExists(candidate)) return candidate;
+  }
+  return void 0;
+}
 
 // src/rules/build/lockfile.ts
 import { basename as basename2, posix as posix2 } from "path";
