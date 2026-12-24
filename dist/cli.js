@@ -7376,7 +7376,7 @@ import { parseArgs } from "util";
 // package.json
 var package_default = {
   name: "@hearty22/prodready",
-  version: "0.2.5",
+  version: "0.3.0",
   description: "Audit repositories for production readiness.",
   type: "module",
   author: "Facundo Escalante",
