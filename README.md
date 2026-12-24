@@ -183,7 +183,7 @@ The Action runs the standalone `dist/cli.js` bundle on Node 22, posts or updates
 | `build/dockerignore`        | Build    |      4 | A `.dockerignore` covers every discovered Dockerfile and excludes existing `node_modules` and `.git`.                         |
 | `tests/present`             | Tests    |     16 | Test cases, annotations or `[tool.pytest.ini_options]` in the root `pyproject.toml`. Checks npm test scripts when applicable. |
 | `operate/dockerfile`        | Operate  |      8 | Multi-stage builds use a non-root `USER` and an active `HEALTHCHECK` for exposed ports, including inherited settings.         |
-| `security/secrets`          | Security |     12 | No obvious hardcoded secrets; warns when unreadable files make the scan incomplete.                                           |
+| `security/secrets`          | Security |     12 | No obvious hardcoded secrets, including auth tokens in `.npmrc`/`.yarnrc`/`.pypirc`; warns when scan is incomplete.           |
 | `security/secret-scanning`  | Security |      6 | CI runs Gitleaks, TruffleHog, detect-secrets, or secretlint.                                                                  |
 | `security/dependency-audit` | Security |      8 | CI runs an enforced dependency audit command or official audit action.                                                        |
 | `security/container-scan`   | Security |      6 | With a Dockerfile present, CI scans container images or configuration (Trivy, Grype, Docker Scout, or Snyk Container).        |

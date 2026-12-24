@@ -586,6 +586,71 @@ describe("secretsRule", () => {
     await expect(secretsRule.run({ root })).resolves.toMatchObject({ status: "pass" });
   });
 
+  it("detects an unquoted npm auth token", async () => {
+    const root = await makeRepo({
+      ".npmrc": "//registry.npmjs.org/:_authToken=npm_abcdefghijklmnopqrstuvwxyz0123456789\n",
+    });
+    await expect(secretsRule.run({ root })).resolves.toMatchObject({
+      status: "fail",
+      findings: [
+        expect.objectContaining({
+          path: ".npmrc",
+          message: expect.stringContaining("npm auth token"),
+        }),
+      ],
+    });
+  });
+
+  it("passes .npmrc with only registry configuration", async () => {
+    const root = await makeRepo({
+      ".npmrc": "registry=https://registry.npmjs.org/\n",
+    });
+    await expect(secretsRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("does not flag environment-backed or commented auth settings", async () => {
+    const root = await makeRepo({
+      ".npmrc": [
+        "# //registry.npmjs.org/:_authToken=npm_abcdefghijklmnopqrstuvwxyz0123456789",
+        "//registry.npmjs.org/:_authToken=${NPM_TOKEN}",
+        "",
+      ].join("\n"),
+    });
+    await expect(secretsRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("detects an unquoted yarn auth token", async () => {
+    const root = await makeRepo({
+      ".yarnrc": "//registry.yarnpkg.com/:_auth=abcdefghijklmnopqrstuvwxyz0123456789\n",
+    });
+    await expect(secretsRule.run({ root })).resolves.toMatchObject({ status: "fail" });
+  });
+
+  it("detects an unquoted password in .pypirc", async () => {
+    const root = await makeRepo({
+      ".pypirc": "[pypi]\nusername = __token__\npassword = pypi-AgEIcHlwaS5vcmcCJGFiYw\n",
+    });
+    await expect(secretsRule.run({ root })).resolves.toMatchObject({
+      status: "fail",
+      findings: [
+        expect.objectContaining({
+          path: ".pypirc",
+          message: expect.stringContaining("PyPI password"),
+        }),
+      ],
+    });
+  });
+
+  it("detects a password in .netrc", async () => {
+    const root = await makeRepo({
+      ".netrc": "machine api.example.com login deploy password supersecret\n",
+    });
+    await expect(secretsRule.run({ root })).resolves.toMatchObject({
+      status: "fail",
+      findings: [expect.objectContaining({ path: ".netrc" })],
+    });
+  });
+
   it("warns instead of passing when unreadable files make the scan incomplete", async () => {
     const fakeFs: ScanFs = {
       root: "/tmp/incomplete",

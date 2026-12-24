@@ -9179,6 +9179,31 @@ var PATTERNS = [
     regex: /(?:api[_-]?key|secret|token|password)\s*[:=]\s*["'][^"']{12,}["']/i
   }
 ];
+var NPM_AUTH_PATTERNS = [
+  {
+    name: "npm auth token",
+    regex: /(?:^|\n)[ \t]*(?:\/\/[^\s=]+:)?_auth(?:Token)?[ \t]*=[ \t]*(?![\s$*%<])[^\s#]+/i
+  }
+];
+var PYPI_PATTERNS = [
+  {
+    name: "PyPI password",
+    regex: /(?:^|\n)[ \t]*password[ \t]*=[ \t]*(?![\s$*%<])[^\s#]+/i
+  }
+];
+var NETRC_PATTERNS = [
+  {
+    name: "netrc password",
+    regex: /(?:^|\n)[ \t]*(?:[^\n#]*?\b)?password[ \t]+(?![\s$*%<])[^\s#]+/i
+  }
+];
+function fileSpecificPatterns(fileName) {
+  const lower = fileName.toLowerCase();
+  if (lower === ".npmrc" || lower === ".yarnrc") return NPM_AUTH_PATTERNS;
+  if (lower === ".pypirc") return PYPI_PATTERNS;
+  if (lower === ".netrc") return NETRC_PATTERNS;
+  return [];
+}
 var SKIP_EXTENSIONS = /* @__PURE__ */ new Set([
   ".gif",
   ".jpeg",
@@ -9229,7 +9254,7 @@ var secretsRule = {
       }
       const content = await fs.readText(file);
       if (!content) continue;
-      for (const pattern of PATTERNS) {
+      for (const pattern of [...PATTERNS, ...fileSpecificPatterns(name)]) {
         if (!pattern.regex.test(content)) continue;
         findings.push({
           severity: "error",

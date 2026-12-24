@@ -3,7 +3,12 @@ import { basename } from "node:path";
 import { getScanFs } from "../../core/fs";
 import type { Finding, Rule } from "../../core/types";
 
-const PATTERNS = [
+interface SecretPattern {
+  name: string;
+  regex: RegExp;
+}
+
+const PATTERNS: SecretPattern[] = [
   { name: "AWS access key", regex: /AKIA[0-9A-Z]{16}/ },
   { name: "private key block", regex: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
   { name: "GitHub token", regex: /gh[pousr]_[A-Za-z0-9_]{36,}/ },
@@ -14,6 +19,35 @@ const PATTERNS = [
     regex: /(?:api[_-]?key|secret|token|password)\s*[:=]\s*["'][^"']{12,}["']/i,
   },
 ];
+
+const NPM_AUTH_PATTERNS: SecretPattern[] = [
+  {
+    name: "npm auth token",
+    regex: /(?:^|\n)[ \t]*(?:\/\/[^\s=]+:)?_auth(?:Token)?[ \t]*=[ \t]*(?![\s$*%<])[^\s#]+/i,
+  },
+];
+
+const PYPI_PATTERNS: SecretPattern[] = [
+  {
+    name: "PyPI password",
+    regex: /(?:^|\n)[ \t]*password[ \t]*=[ \t]*(?![\s$*%<])[^\s#]+/i,
+  },
+];
+
+const NETRC_PATTERNS: SecretPattern[] = [
+  {
+    name: "netrc password",
+    regex: /(?:^|\n)[ \t]*(?:[^\n#]*?\b)?password[ \t]+(?![\s$*%<])[^\s#]+/i,
+  },
+];
+
+function fileSpecificPatterns(fileName: string): SecretPattern[] {
+  const lower = fileName.toLowerCase();
+  if (lower === ".npmrc" || lower === ".yarnrc") return NPM_AUTH_PATTERNS;
+  if (lower === ".pypirc") return PYPI_PATTERNS;
+  if (lower === ".netrc") return NETRC_PATTERNS;
+  return [];
+}
 
 const SKIP_EXTENSIONS = new Set([
   ".gif",
@@ -71,7 +105,7 @@ export const secretsRule: Rule = {
       const content = await fs.readText(file);
       if (!content) continue;
 
-      for (const pattern of PATTERNS) {
+      for (const pattern of [...PATTERNS, ...fileSpecificPatterns(name)]) {
         if (!pattern.regex.test(content)) continue;
         findings.push({
           severity: "error",
