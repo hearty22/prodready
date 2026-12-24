@@ -8987,9 +8987,10 @@ var ALLOWED_ENV_TEMPLATES = /* @__PURE__ */ new Set([
   ".env.schema"
 ]);
 function isForbiddenEnvFile(fileName) {
-  if (fileName === ".env") return true;
-  if (!fileName.startsWith(".env.")) return false;
-  return !ALLOWED_ENV_TEMPLATES.has(fileName.toLowerCase());
+  const lower = fileName.toLowerCase();
+  if (lower === ".env") return true;
+  if (!lower.startsWith(".env.")) return false;
+  return !ALLOWED_ENV_TEMPLATES.has(lower);
 }
 var envFilesRule = {
   id: "security/env-files",
