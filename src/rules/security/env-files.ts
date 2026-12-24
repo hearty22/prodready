@@ -13,9 +13,10 @@ const ALLOWED_ENV_TEMPLATES = new Set([
 ]);
 
 function isForbiddenEnvFile(fileName: string): boolean {
-  if (fileName === ".env") return true;
-  if (!fileName.startsWith(".env.")) return false;
-  return !ALLOWED_ENV_TEMPLATES.has(fileName.toLowerCase());
+  const lower = fileName.toLowerCase();
+  if (lower === ".env") return true;
+  if (!lower.startsWith(".env.")) return false;
+  return !ALLOWED_ENV_TEMPLATES.has(lower);
 }
 
 export const envFilesRule: Rule = {

@@ -467,6 +467,19 @@ describe("envFilesRule", () => {
     await expect(envFilesRule.run({ root })).resolves.toMatchObject({ status: "fail" });
   });
 
+  it("fails for uppercase and mixed-case env filenames", async () => {
+    const upperEnv = await makeRepo({ ".ENV": "SECRET=value" });
+    await expect(envFilesRule.run({ root: upperEnv })).resolves.toMatchObject({ status: "fail" });
+
+    const mixedLocal = await makeRepo({ ".Env.local": "SECRET=value" });
+    await expect(envFilesRule.run({ root: mixedLocal })).resolves.toMatchObject({ status: "fail" });
+  });
+
+  it("allows uppercase env templates", async () => {
+    const root = await makeRepo({ ".ENV.EXAMPLE": "PORT=3000" });
+    await expect(envFilesRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
   it("warns instead of passing when a directory could not be read", async () => {
     const fakeFs: ScanFs = {
       root: "/tmp/incomplete",
