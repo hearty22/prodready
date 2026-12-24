@@ -8083,7 +8083,8 @@ function extractGitHubSteps(file, doc, out) {
           provider: "github-actions",
           kind: "uses",
           value: job.uses.trim(),
-          softFail: jobSoft
+          softFail: jobSoft,
+          inputs: parseInputs(job.with)
         });
       }
       if (Array.isArray(job.steps)) {
@@ -8105,7 +8106,8 @@ function extractGitHubStepList(file, stepList, inheritedSoftFail, out) {
         provider: "github-actions",
         kind: "uses",
         value: step.uses.trim(),
-        softFail: stepSoft
+        softFail: stepSoft,
+        inputs: parseInputs(step.with)
       });
     }
     if (typeof step.run === "string") {
@@ -8241,7 +8243,8 @@ function extractAzureSteps(file, doc, out) {
           provider: "azure-pipelines",
           kind: "uses",
           value: step.task.trim(),
-          softFail: stepSoft
+          softFail: stepSoft,
+          inputs: parseInputs(step.inputs)
         });
       }
     }
@@ -8293,6 +8296,13 @@ function isDisabledIf(condition) {
     return cleaned === "false";
   }
   return false;
+}
+function parseInputs(value) {
+  if (!isRecord(value)) return void 0;
+  const entries = Object.entries(value).filter(
+    (entry) => typeof entry[1] === "string" || typeof entry[1] === "number" || typeof entry[1] === "boolean"
+  ).map(([key, entryValue]) => [key.toLowerCase(), String(entryValue)]);
+  return entries.length > 0 ? Object.fromEntries(entries) : void 0;
 }
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -8754,6 +8764,77 @@ function isRootOrUnsetUser(user) {
   return principal === "" || principal === "root" || principal === "0";
 }
 
+// src/rules/security/container-scan.ts
+var CONTAINER_SCAN_RUN_PATTERNS = [
+  /\btrivy\s+(?:image|rootfs|config)\b/i,
+  /\bgrype\b/i,
+  /\bdocker\s+scout\b/i,
+  /\bsnyk\s+container\s+(?:test|monitor)\b/i
+];
+var CONTAINER_SCAN_USES_PATTERN = /(?:anchore\/scan-action|docker\/scout-action|trivy-action|trivy-task|grype|container-scanning\.gitlab-ci)/i;
+function isContainerScanStep(step) {
+  if (step.kind === "uses") {
+    if (/aquasecurity\/trivy-action/i.test(step.value)) {
+      const scanType = (step.inputs?.["scan-type"] ?? "image").trim().toLowerCase();
+      return scanType === "image" || scanType === "rootfs" || scanType === "config";
+    }
+    if (/snyk\/actions/i.test(step.value)) {
+      return /container/i.test(step.inputs?.command ?? "");
+    }
+    return CONTAINER_SCAN_USES_PATTERN.test(step.value);
+  }
+  return CONTAINER_SCAN_RUN_PATTERNS.some((pattern) => pattern.test(step.value));
+}
+var containerScanRule = {
+  id: "security/container-scan",
+  title: "Container image scanning",
+  category: "security",
+  weight: 6,
+  async run(context) {
+    const fs = await getScanFs(context);
+    const dockerfiles = findDockerfiles(fs.files);
+    if (dockerfiles.length === 0) {
+      return {
+        status: "skip",
+        findings: [
+          {
+            severity: "info",
+            message: "No Dockerfile found; container scan check skipped."
+          }
+        ]
+      };
+    }
+    const ci = await loadCiConfig(fs);
+    const scanSteps = ci.steps.filter(isContainerScanStep);
+    if (scanSteps.length === 0) {
+      return {
+        status: "fail",
+        findings: [
+          {
+            severity: "error",
+            message: "No container image vulnerability scan found in CI.",
+            fix: "Run Trivy, Grype, Docker Scout, or Snyk Container in CI to scan built images."
+          }
+        ]
+      };
+    }
+    if (scanSteps.every((step) => step.softFail)) {
+      return {
+        status: "warn",
+        findings: [
+          {
+            severity: "warning",
+            message: "Container image scanning runs in CI, but failures are ignored.",
+            path: scanSteps[0]?.file,
+            fix: "Remove continue-on-error, allow_failure, or '|| true' from the container scan step."
+          }
+        ]
+      };
+    }
+    return { status: "pass", findings: [] };
+  }
+};
+
 // src/rules/security/dependency-audit.ts
 var AUDIT_RUN_PATTERNS = [
   /\b(?:pnpm|npm|yarn|bun)\s+audit\b/i,
@@ -8854,6 +8935,116 @@ var envFilesRule = {
             message: "Env-file scan incomplete: some directories could not be listed.",
             path: unreadableDir.path,
             fix: "Fix directory permissions so nested .env files can be checked."
+          }
+        ]
+      };
+    }
+    return { status: "pass", findings: [] };
+  }
+};
+
+// src/rules/security/sast.ts
+var SAST_RUN_PATTERNS = [
+  /\bsemgrep\b/i,
+  /\bcodeql\s+database\s+(?:create|analyze)\b/i,
+  /\bsonar-scanner\b/i,
+  /\bsnyk\s+code(?:\s+test)?\b/i,
+  /\bbandit\b/i,
+  /\bgosec\b/i
+];
+var SAST_USES_PATTERN = /(?:github\/codeql-action|semgrep\/semgrep(?:-action)?|returntocorp\/semgrep-action|sonarsource\/|sast\.gitlab-ci|semgrep-sast)/i;
+function isSastStep(step) {
+  if (step.kind === "uses") {
+    if (/snyk\/actions/i.test(step.value)) {
+      return /\bcode\b/i.test(step.inputs?.command ?? "");
+    }
+    return SAST_USES_PATTERN.test(step.value);
+  }
+  return SAST_RUN_PATTERNS.some((pattern) => pattern.test(step.value));
+}
+var sastRule = {
+  id: "security/sast",
+  title: "Static analysis in CI",
+  category: "security",
+  weight: 8,
+  async run(context) {
+    const fs = await getScanFs(context);
+    const ci = await loadCiConfig(fs);
+    const sastSteps = ci.steps.filter(isSastStep);
+    if (sastSteps.length === 0) {
+      return {
+        status: "fail",
+        findings: [
+          {
+            severity: "error",
+            message: "No static analysis (SAST) step found in CI.",
+            fix: "Run Semgrep, CodeQL, SonarQube, Snyk Code, Bandit, or gosec in CI."
+          }
+        ]
+      };
+    }
+    if (sastSteps.every((step) => step.softFail)) {
+      return {
+        status: "warn",
+        findings: [
+          {
+            severity: "warning",
+            message: "Static analysis runs in CI, but failures are ignored.",
+            path: sastSteps[0]?.file,
+            fix: "Remove continue-on-error, allow_failure, or '|| true' from the SAST step."
+          }
+        ]
+      };
+    }
+    return { status: "pass", findings: [] };
+  }
+};
+
+// src/rules/security/secret-scanning.ts
+var SECRET_SCAN_RUN_PATTERNS = [
+  /\bgitleaks\b/i,
+  /\btrufflehog\b/i,
+  /\bdetect-secrets\s+scan\b/i,
+  /\bsecretlint\b/i,
+  /\bggshield\s+secret\s+scan\b/i
+];
+var SECRET_SCAN_USES_PATTERN = /(?:gitleaks\/gitleaks-action|trufflesecurity\/trufflehog|secretlint\/|detect-secrets|ggshield|secret-detection\.gitlab-ci)/i;
+function isSecretScanStep(step) {
+  if (step.kind === "uses") {
+    return SECRET_SCAN_USES_PATTERN.test(step.value);
+  }
+  return SECRET_SCAN_RUN_PATTERNS.some((pattern) => pattern.test(step.value));
+}
+var secretScanningRule = {
+  id: "security/secret-scanning",
+  title: "Secret scanning in CI",
+  category: "security",
+  weight: 6,
+  async run(context) {
+    const fs = await getScanFs(context);
+    const ci = await loadCiConfig(fs);
+    const scanSteps = ci.steps.filter(isSecretScanStep);
+    if (scanSteps.length === 0) {
+      return {
+        status: "fail",
+        findings: [
+          {
+            severity: "error",
+            message: "No secret scanning step found in CI.",
+            fix: "Run Gitleaks, TruffleHog, detect-secrets, or secretlint in CI to catch secrets before merge."
+          }
+        ]
+      };
+    }
+    if (scanSteps.every((step) => step.softFail)) {
+      return {
+        status: "warn",
+        findings: [
+          {
+            severity: "warning",
+            message: "Secret scanning runs in CI, but failures are ignored.",
+            path: scanSteps[0]?.file,
+            fix: "Remove continue-on-error, allow_failure, or '|| true' from the secret scanning step."
           }
         ]
       };
@@ -8985,6 +9176,111 @@ var secretsRule = {
   }
 };
 
+// src/rules/security/sbom.ts
+import { basename as basename5 } from "path";
+var SBOM_RUN_PATTERNS = [
+  /\bsyft\b/i,
+  /\bcdxgen\b/i,
+  /\bcyclonedx(?:-bom|-npm|-py|-gomod)?\b/i,
+  /\btrivy\b[^\n]*(?:--format|-f)(?:\s+|=)\s*(?:cyclonedx|spdx)\b/i,
+  /\bdocker\s+sbom\b/i,
+  /\bnpm\s+sbom\b/i
+];
+var SBOM_USES_PATTERN = /(?:anchore\/sbom-action|cyclonedx|sbom-action|syft)/i;
+function isSbomCandidate(file) {
+  const name = basename5(file).toLowerCase();
+  return name.endsWith(".cdx.json") || name.endsWith(".cdx.xml") || name.endsWith(".spdx.json") || name.endsWith(".spdx") || name === "bom.json" || name === "bom.xml" || name === "sbom.json" || name === "sbom.xml";
+}
+function isValidSbom(file, content) {
+  const name = basename5(file).toLowerCase();
+  if (name.endsWith(".json")) {
+    let doc;
+    try {
+      doc = JSON.parse(content);
+    } catch {
+      return false;
+    }
+    if (typeof doc !== "object" || doc === null || Array.isArray(doc)) return false;
+    const record = doc;
+    if (record.bomFormat === "CycloneDX" && typeof record.specVersion === "string") {
+      return true;
+    }
+    return typeof record.spdxVersion === "string" && record.spdxVersion.startsWith("SPDX-");
+  }
+  if (name.endsWith(".spdx")) {
+    return /^SPDXVersion:\s*SPDX-/im.test(content) && /^SPDXID:\s*SPDXRef-/im.test(content);
+  }
+  return /<(?:bom|SpdxDocument)\b/i.test(content) && /cyclonedx|spdx/i.test(content);
+}
+function isSbomStep(step) {
+  if (step.kind === "uses") {
+    if (/aquasecurity\/trivy-action/i.test(step.value)) {
+      return /\b(?:cyclonedx|spdx)\b/i.test(step.inputs?.format ?? "");
+    }
+    return SBOM_USES_PATTERN.test(step.value);
+  }
+  return SBOM_RUN_PATTERNS.some((pattern) => pattern.test(step.value));
+}
+var sbomRule = {
+  id: "security/sbom",
+  title: "Software bill of materials",
+  category: "security",
+  weight: 6,
+  async run(context) {
+    const fs = await getScanFs(context);
+    const invalidArtifacts = [];
+    for (const file of fs.files) {
+      if (!isSbomCandidate(file)) continue;
+      const content = await fs.readText(file);
+      if (content !== void 0 && isValidSbom(file, content)) {
+        return { status: "pass", findings: [] };
+      }
+      invalidArtifacts.push(file);
+    }
+    const ci = await loadCiConfig(fs);
+    const sbomSteps = ci.steps.filter(isSbomStep);
+    if (sbomSteps.length > 0) {
+      if (sbomSteps.every((step) => step.softFail)) {
+        return {
+          status: "warn",
+          findings: [
+            {
+              severity: "warning",
+              message: "SBOM generation runs in CI, but failures are ignored.",
+              path: sbomSteps[0]?.file,
+              fix: "Remove continue-on-error, allow_failure, or '|| true' from the SBOM step."
+            }
+          ]
+        };
+      }
+      return { status: "pass", findings: [] };
+    }
+    if (invalidArtifacts.length > 0) {
+      return {
+        status: "fail",
+        findings: [
+          {
+            severity: "error",
+            message: "Found an SBOM-named file without valid CycloneDX or SPDX metadata.",
+            path: invalidArtifacts[0],
+            fix: "Regenerate the SBOM in CycloneDX or SPDX format, or remove the invalid file."
+          }
+        ]
+      };
+    }
+    return {
+      status: "fail",
+      findings: [
+        {
+          severity: "error",
+          message: "No SBOM artifact found and no SBOM generation step in CI.",
+          fix: "Generate a CycloneDX or SPDX SBOM in CI (for example with Syft, Trivy, or cdxgen), or commit a valid SBOM file."
+        }
+      ]
+    };
+  }
+};
+
 // src/rules/security/updates.ts
 var CANDIDATES4 = [
   ".github/dependabot.yml",
@@ -9026,7 +9322,7 @@ var updatesRule = {
 };
 
 // src/rules/tests/tests.ts
-import { basename as basename5 } from "path";
+import { basename as basename6 } from "path";
 
 // node_modules/.pnpm/smol-toml@1.9.1/node_modules/smol-toml/dist/error.js
 function getLineColFromPtr(string, ptr) {
@@ -9828,7 +10124,7 @@ function isTestFilePath(file) {
   if (!hasSourceExtension(file)) return false;
   if (/(^|\/)(tests?|__tests__|specs?)\//.test(file)) return true;
   if (/\.(test|spec)\.[^./]+$/i.test(file)) return true;
-  const name = basename5(file);
+  const name = basename6(file);
   if (/^test_.+\.py$/i.test(name) || /_test\.(?:py|go|rs|rb)$/i.test(name)) return true;
   if (/_spec\.rb$/i.test(name)) return true;
   if (/Tests?\.(?:java|kt|cs)$/.test(name)) return true;
@@ -9980,7 +10276,11 @@ var rules = [
   testsRule,
   dockerfileRule,
   secretsRule,
+  secretScanningRule,
   dependencyAuditRule,
+  containerScanRule,
+  sastRule,
+  sbomRule,
   securityPolicyRule,
   envFilesRule,
   updatesRule

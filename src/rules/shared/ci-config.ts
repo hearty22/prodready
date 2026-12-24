@@ -11,6 +11,7 @@ export interface CiStep {
   kind: "run" | "uses";
   value: string;
   softFail: boolean;
+  inputs?: Record<string, string>;
 }
 
 export interface ParsedCiConfig {
@@ -102,6 +103,7 @@ function extractGitHubSteps(file: string, doc: Record<string, unknown>, out: CiS
           kind: "uses",
           value: job.uses.trim(),
           softFail: jobSoft,
+          inputs: parseInputs(job.with),
         });
       }
 
@@ -133,6 +135,7 @@ function extractGitHubStepList(
         kind: "uses",
         value: step.uses.trim(),
         softFail: stepSoft,
+        inputs: parseInputs(step.with),
       });
     }
 
@@ -282,6 +285,7 @@ function extractAzureSteps(file: string, doc: Record<string, unknown>, out: CiSt
           kind: "uses",
           value: step.task.trim(),
           softFail: stepSoft,
+          inputs: parseInputs(step.inputs),
         });
       }
     }
@@ -345,6 +349,19 @@ function isDisabledIf(condition: unknown): boolean {
     return cleaned === "false";
   }
   return false;
+}
+
+function parseInputs(value: unknown): Record<string, string> | undefined {
+  if (!isRecord(value)) return undefined;
+  const entries = Object.entries(value)
+    .filter(
+      (entry): entry is [string, string | number | boolean] =>
+        typeof entry[1] === "string" ||
+        typeof entry[1] === "number" ||
+        typeof entry[1] === "boolean",
+    )
+    .map(([key, entryValue]) => [key.toLowerCase(), String(entryValue)]);
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

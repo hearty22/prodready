@@ -182,8 +182,16 @@ describe("CLI & .prodready.yml configuration", () => {
     const root = await makeRepo({
       "README.md": `# Service\n\n${"Documentation ".repeat(25)}\n`,
       "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
-      ".github/workflows/ci.yml":
-        "jobs:\n  ci:\n    steps:\n      - run: pnpm audit\n      - run: pnpm test\n",
+      ".github/workflows/ci.yml": [
+        "jobs:",
+        "  ci:",
+        "    steps:",
+        "      - run: pnpm audit",
+        "      - run: pnpm test",
+        "      - run: semgrep ci",
+        "      - run: gitleaks detect --source .",
+        "      - run: syft . -o cyclonedx-json=sbom.json",
+      ].join("\n"),
       ".github/dependabot.yml": "version: 2\n",
       "tests/app.test.ts": "test('ok', () => expect(1).toBe(1));\n",
       "fixtures/fake-secret.ts": `export const k = "${fakeAwsKey}";\n`,

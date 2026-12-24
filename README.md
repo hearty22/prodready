@@ -2,7 +2,7 @@
 
 # ProdReady
 
-**Audit any repository for production readiness. One score, twelve rules and a concrete fix for every finding.**
+**Audit any repository for production readiness. One score, sixteen rules and a concrete fix for every finding.**
 
 [![CI](https://github.com/hearty22/prodready/actions/workflows/ci.yml/badge.svg)](https://github.com/hearty22/prodready/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@hearty22/prodready)](https://www.npmjs.com/package/@hearty22/prodready)
@@ -22,7 +22,7 @@ Production readiness lives in a dozen places: CI config, tests, lockfiles, Docke
 
 ProdReady performs a **static audit** of a repository, structurally inspecting configs and files (without executing untrusted code) and returning **one score with a list of fixes**. It runs locally and in CI. No server, no account, no telemetry.
 
-- **12 deterministic rules** across build, tests, docs, operations and security.
+- **16 deterministic rules** across build, tests, docs, operations and security.
 - **Structural checks & scan integrity**: parses CI YAML and Docker stages instead of naive grep, and downgrades rules if unreadable paths make a scan incomplete.
 - **Actionable findings**: every failure explains the problem and the fix.
 - **Three output formats**: terminal, Markdown and JSON.
@@ -94,7 +94,7 @@ ProdReady v<version>
 
 ✓ Build        20/20  (100%)
 ✓ Tests        16/16  (100%)
-✗ Security     22/42  (52%)
+✗ Security     22/62  (35%)
 - Operate      n/a      (no rules)
 ✓ Docs         12/12  (100%)
 
@@ -108,9 +108,20 @@ ProdReady v<version>
 - Dockerfile hardening
     No Dockerfile found; image checks skipped.
 ✓ No obvious secrets
+✗ Secret scanning in CI
+    No secret scanning step found in CI.
+    fix: Run Gitleaks, TruffleHog, detect-secrets, or secretlint in CI to catch secrets before merge.
 ✗ Dependency audit in CI
     No active dependency audit step found in CI.
     fix: Run pnpm audit, npm audit, pip-audit, cargo audit, govulncheck, or dependency-review-action in CI.
+- Container image scanning
+    No Dockerfile found; container scan check skipped.
+✗ Static analysis in CI
+    No static analysis (SAST) step found in CI.
+    fix: Run Semgrep, CodeQL, SonarQube, Snyk Code, Bandit, or gosec in CI.
+✗ Software bill of materials
+    No SBOM artifact found and no SBOM generation step in CI.
+    fix: Generate a CycloneDX or SPDX SBOM in CI (for example with Syft, Trivy, or cdxgen), or commit a valid SBOM file.
 ✗ Security policy
     No SECURITY.md found.
     fix: Add a security policy with a private reporting channel.
@@ -119,8 +130,8 @@ ProdReady v<version>
     No automated dependency update config found.
     fix: Add Dependabot or Renovate to keep dependencies current.
 
-Score: 78/100
-7 passed, 0 warnings, 3 failed, 2 skipped
+Score: 64/100
+7 passed, 0 warnings, 6 failed, 3 skipped
 ```
 
 ## GitHub Action
@@ -163,15 +174,19 @@ The Action runs the standalone `dist/cli.js` bundle on Node 22, posts or updates
 | --------------------------- | -------- | -----: | ----------------------------------------------------------------------------------------------------------------------------- |
 | `docs/readme`               | Docs     |      8 | `README.md` exists and has content and a heading.                                                                             |
 | `docs/license`              | Docs     |      4 | A non-empty license file exists.                                                                                              |
-| `build/lockfile`            | Build    |      8 | Recognizes polyglot lockfiles (including Deno, Elixir, Dart, Gradle and CocoaPods); warns on same-ecosystem duplicates.                    |
+| `build/lockfile`            | Build    |      8 | Recognizes polyglot lockfiles (including Deno, Elixir, Dart, Gradle and CocoaPods); warns on same-ecosystem duplicates.       |
 | `build/ci`                  | Build    |     12 | A CI config exists (GitHub, GitLab, CircleCI, Azure, Bitbucket) and has an active test step.                                  |
 | `build/dockerignore`        | Build    |      4 | A `.dockerignore` covers every discovered Dockerfile.                                                                         |
 | `tests/present`             | Tests    |     16 | Test cases, annotations or `[tool.pytest.ini_options]` in the root `pyproject.toml`. Checks npm test scripts when applicable. |
 | `operate/dockerfile`        | Operate  |      8 | Multi-stage builds use a non-root `USER` and an active `HEALTHCHECK` for exposed ports, including inherited settings.         |
 | `security/secrets`          | Security |     12 | No obvious hardcoded secrets; warns when unreadable files make the scan incomplete.                                           |
+| `security/secret-scanning`  | Security |      6 | CI runs Gitleaks, TruffleHog, detect-secrets, or secretlint.                                                                  |
 | `security/dependency-audit` | Security |      8 | CI runs an enforced dependency audit command or official audit action.                                                        |
+| `security/container-scan`   | Security |      6 | With a Dockerfile present, CI scans container images or configuration (Trivy, Grype, Docker Scout, or Snyk Container).        |
+| `security/sast`             | Security |      8 | CI runs static analysis (Semgrep, CodeQL, SonarQube, Snyk Code, Bandit, or gosec).                                            |
+| `security/sbom`             | Security |      6 | A valid CycloneDX or SPDX SBOM is committed, or CI generates one (Syft, Trivy, cdxgen, Anchore SBOM Action, or similar).      |
 | `security/policy`           | Security |      6 | `SECURITY.md` exists with content.                                                                                            |
-| `security/env-files`        | Security |     10 | No committed `.env*` files (allowing `.env.example`/`.sample`); warns on unreadable directories.                              |
+| `security/env-files`        | Security |     10 | No committed `.env*` files (allowing `.env.example`/`.sample`); warns when unreadable directories.                            |
 | `security/updates`          | Security |      6 | Dependabot or Renovate is configured.                                                                                         |
 
 ## Scoring
@@ -194,7 +209,7 @@ src/
     ├── build/          # lockfile, CI, dockerignore
     ├── docs/           # README, license
     ├── operate/        # Dockerfile
-    ├── security/       # secrets, audit, policy, env files, updates
+    ├── security/       # secrets, secret scanning, audit, container scan, SAST, SBOM, policy, env files, updates
     ├── shared/         # structural CI YAML parser and Dockerfile discovery
     └── tests/          # test files and package.json script checks
 ```
@@ -219,7 +234,7 @@ The CLI is bundled into a zero-dependency standalone ESM file with tsup and test
 
 - Badge endpoint with the latest score.
 - Deeper Python support (`pyproject.toml`, pytest, pip-audit).
-- Optional checks for health endpoints, backups and SBOMs.
+- Optional checks for health endpoints and backups.
 
 ## License
 

@@ -1,0 +1,5 @@
+# Disabled until this repository runs a dedicated secret scanner in CI and
+# publishes an SBOM artifact.
+rules:
+  security/secret-scanning: off
+  security/sbom: off

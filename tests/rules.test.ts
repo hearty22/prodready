@@ -10,10 +10,14 @@ import { lockfileRule } from "../src/rules/build/lockfile";
 import { licenseRule } from "../src/rules/docs/license";
 import { readmeRule } from "../src/rules/docs/readme";
 import { dockerfileRule } from "../src/rules/operate/dockerfile";
+import { containerScanRule } from "../src/rules/security/container-scan";
 import { dependencyAuditRule } from "../src/rules/security/dependency-audit";
 import { envFilesRule } from "../src/rules/security/env-files";
+import { sastRule } from "../src/rules/security/sast";
+import { secretScanningRule } from "../src/rules/security/secret-scanning";
 import { securityPolicyRule } from "../src/rules/security/policy";
 import { secretsRule } from "../src/rules/security/secrets";
+import { sbomRule } from "../src/rules/security/sbom";
 import { updatesRule } from "../src/rules/security/updates";
 import { testsRule } from "../src/rules/tests/tests";
 import type { ScanFs } from "../src/core/types";
@@ -578,5 +582,236 @@ describe("dependencyAuditRule", () => {
       ".github/workflows/ci.yml": "steps:\n  - run: pnpm test\n",
     });
     await expect(dependencyAuditRule.run({ root })).resolves.toMatchObject({ status: "fail" });
+  });
+});
+
+describe("sastRule", () => {
+  it("passes when CI runs semgrep", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml": "jobs:\n  sast:\n    steps:\n      - run: semgrep ci\n",
+    });
+    await expect(sastRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("passes when CI uses CodeQL", async () => {
+    const root = await makeRepo({
+      ".github/workflows/codeql.yml":
+        "jobs:\n  analyze:\n    steps:\n      - uses: github/codeql-action/init@v4\n",
+    });
+    await expect(sastRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("passes when GitLab CI includes the SAST template", async () => {
+    const root = await makeRepo({
+      ".gitlab-ci.yml": "include:\n  - template: Security/SAST.gitlab-ci.yml\n",
+    });
+    await expect(sastRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("does not false-pass on commented-out SAST commands", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml":
+        "jobs:\n  build:\n    steps:\n      - run: |\n          # semgrep ci\n          pnpm test\n",
+    });
+    await expect(sastRule.run({ root })).resolves.toMatchObject({ status: "fail" });
+  });
+
+  it("warns when SAST failures are ignored", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml":
+        "jobs:\n  sast:\n    steps:\n      - run: semgrep scan --config auto .\n        continue-on-error: true\n",
+    });
+    await expect(sastRule.run({ root })).resolves.toMatchObject({ status: "warn" });
+  });
+
+  it("fails when CI has no SAST step", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml": "jobs:\n  test:\n    steps:\n      - run: pnpm test\n",
+    });
+    await expect(sastRule.run({ root })).resolves.toMatchObject({ status: "fail" });
+  });
+});
+
+describe("containerScanRule", () => {
+  it("skips when there is no Dockerfile", async () => {
+    const root = await makeRepo({});
+    await expect(containerScanRule.run({ root })).resolves.toMatchObject({ status: "skip" });
+  });
+
+  it("passes when CI scans an image with trivy", async () => {
+    const root = await makeRepo({
+      Dockerfile: "FROM node:22\n",
+      ".github/workflows/ci.yml":
+        "jobs:\n  scan:\n    steps:\n      - run: trivy image app:latest\n",
+    });
+    await expect(containerScanRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("passes when trivy-action scans an image", async () => {
+    const root = await makeRepo({
+      Dockerfile: "FROM node:22\n",
+      ".github/workflows/ci.yml": [
+        "jobs:",
+        "  scan:",
+        "    steps:",
+        "      - uses: aquasecurity/trivy-action@0.36.0",
+        "        with:",
+        "          scan-type: image",
+        "          image-ref: app:latest",
+      ].join("\n"),
+    });
+    await expect(containerScanRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("does not count a trivy filesystem scan as a container scan", async () => {
+    const root = await makeRepo({
+      Dockerfile: "FROM node:22\n",
+      ".github/workflows/ci.yml": [
+        "jobs:",
+        "  scan:",
+        "    steps:",
+        "      - uses: aquasecurity/trivy-action@0.36.0",
+        "        with:",
+        "          scan-type: fs",
+      ].join("\n"),
+    });
+    await expect(containerScanRule.run({ root })).resolves.toMatchObject({ status: "fail" });
+  });
+
+  it("passes with alternative container scanners", async () => {
+    const root = await makeRepo({
+      Dockerfile: "FROM node:22\n",
+      ".github/workflows/ci.yml":
+        "jobs:\n  scan:\n    steps:\n      - uses: anchore/scan-action@v6\n",
+    });
+    await expect(containerScanRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("warns when container scan errors are ignored", async () => {
+    const root = await makeRepo({
+      Dockerfile: "FROM node:22\n",
+      ".github/workflows/ci.yml":
+        "jobs:\n  scan:\n    steps:\n      - run: trivy image app:latest || true\n",
+    });
+    await expect(containerScanRule.run({ root })).resolves.toMatchObject({ status: "warn" });
+  });
+
+  it("fails when a Dockerfile exists without a container scan", async () => {
+    const root = await makeRepo({
+      Dockerfile: "FROM node:22\n",
+      ".github/workflows/ci.yml": "jobs:\n  test:\n    steps:\n      - run: pnpm test\n",
+    });
+    await expect(containerScanRule.run({ root })).resolves.toMatchObject({ status: "fail" });
+  });
+});
+
+describe("secretScanningRule", () => {
+  it("passes when CI runs gitleaks", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml":
+        "jobs:\n  secrets:\n    steps:\n      - run: gitleaks detect --source .\n",
+    });
+    await expect(secretScanningRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("passes when CI uses the gitleaks action", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml":
+        "jobs:\n  secrets:\n    steps:\n      - uses: gitleaks/gitleaks-action@v3\n",
+    });
+    await expect(secretScanningRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("warns when secret scanning errors are ignored", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml":
+        "jobs:\n  secrets:\n    steps:\n      - run: trufflehog filesystem .\n        continue-on-error: true\n",
+    });
+    await expect(secretScanningRule.run({ root })).resolves.toMatchObject({ status: "warn" });
+  });
+
+  it("does not false-pass on commented-out commands", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml":
+        "jobs:\n  build:\n    steps:\n      - run: |\n          # gitleaks detect\n          pnpm test\n",
+    });
+    await expect(secretScanningRule.run({ root })).resolves.toMatchObject({ status: "fail" });
+  });
+
+  it("fails when CI has no secret scanning step", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml": "jobs:\n  test:\n    steps:\n      - run: pnpm test\n",
+    });
+    await expect(secretScanningRule.run({ root })).resolves.toMatchObject({ status: "fail" });
+  });
+});
+
+describe("sbomRule", () => {
+  it("passes with a committed CycloneDX JSON SBOM", async () => {
+    const root = await makeRepo({
+      "bom.json": JSON.stringify({ bomFormat: "CycloneDX", specVersion: "1.5", components: [] }),
+    });
+    await expect(sbomRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("passes with a committed SPDX tag-value SBOM", async () => {
+    const root = await makeRepo({
+      "sbom.spdx": "SPDXVersion: SPDX-2.3\nSPDXID: SPDXRef-DOCUMENT\n",
+    });
+    await expect(sbomRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("fails when a file looks like an SBOM but has invalid metadata", async () => {
+    const root = await makeRepo({ "sbom.json": "{}" });
+    await expect(sbomRule.run({ root })).resolves.toMatchObject({
+      status: "fail",
+      findings: [expect.objectContaining({ path: "sbom.json" })],
+    });
+  });
+
+  it("passes when CI generates an SBOM with Syft", async () => {
+    const root = await makeRepo({
+      ".github/workflows/release.yml":
+        "jobs:\n  release:\n    steps:\n      - run: syft . -o spdx-json=sbom.spdx.json\n",
+    });
+    await expect(sbomRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("passes when CI uses the Anchore SBOM action", async () => {
+    const root = await makeRepo({
+      ".github/workflows/release.yml":
+        "jobs:\n  release:\n    steps:\n      - uses: anchore/sbom-action@v0\n",
+    });
+    await expect(sbomRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("passes when trivy-action generates CycloneDX or SPDX", async () => {
+    const root = await makeRepo({
+      ".github/workflows/release.yml": [
+        "jobs:",
+        "  release:",
+        "    steps:",
+        "      - uses: aquasecurity/trivy-action@0.36.0",
+        "        with:",
+        "          format: cyclonedx",
+      ].join("\n"),
+    });
+    await expect(sbomRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("warns when SBOM generation errors are ignored", async () => {
+    const root = await makeRepo({
+      ".github/workflows/release.yml":
+        "jobs:\n  release:\n    steps:\n      - run: syft . -o spdx-json=sbom.json || true\n",
+    });
+    await expect(sbomRule.run({ root })).resolves.toMatchObject({ status: "warn" });
+  });
+
+  it("fails when there is no SBOM artifact or CI generation step", async () => {
+    const root = await makeRepo({
+      "package.json": "{}",
+      ".github/workflows/ci.yml": "jobs:\n  test:\n    steps:\n      - run: pnpm test\n",
+    });
+    await expect(sbomRule.run({ root })).resolves.toMatchObject({ status: "fail" });
   });
 });
