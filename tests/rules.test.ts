@@ -60,8 +60,29 @@ describe("readmeRule", () => {
 });
 
 describe("licenseRule", () => {
-  it("passes when a license file exists", async () => {
-    const root = await makeRepo({ LICENSE: "MIT" });
+  it.each([
+    "LICENSE",
+    "LICENSE.md",
+    "LICENSE.txt",
+    "COPYING",
+    "COPYING.md",
+    "license",
+    "license.md",
+    "license.txt",
+    "copying",
+    "copying.md",
+  ])("passes when %s contains a license", async (file) => {
+    const root = await makeRepo({ [file]: "MIT" });
+    await expect(licenseRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
+  it("fails when the lowercase license contains only whitespace", async () => {
+    const root = await makeRepo({ license: "  \n" });
+    await expect(licenseRule.run({ root })).resolves.toMatchObject({ status: "fail" });
+  });
+
+  it("passes with a non-empty lowercase candidate after an empty one", async () => {
+    const root = await makeRepo({ LICENSE: "", "license.md": "MIT" });
     await expect(licenseRule.run({ root })).resolves.toMatchObject({ status: "pass" });
   });
 
