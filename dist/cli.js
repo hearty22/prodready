@@ -8632,7 +8632,18 @@ async function hasNodeWorkspace(fs) {
 }
 
 // src/rules/docs/license.ts
-var CANDIDATES = ["LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING", "COPYING.md"];
+var CANDIDATES = [
+  "LICENSE",
+  "LICENSE.md",
+  "LICENSE.txt",
+  "COPYING",
+  "COPYING.md",
+  "license",
+  "license.md",
+  "license.txt",
+  "copying",
+  "copying.md"
+];
 var licenseRule = {
   id: "docs/license",
   title: "License file",
