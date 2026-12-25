@@ -1,7 +1,18 @@
 import { getScanFs } from "../../core/fs";
 import type { Rule } from "../../core/types";
 
-const CANDIDATES = ["LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING", "COPYING.md"];
+const CANDIDATES = [
+  "LICENSE",
+  "LICENSE.md",
+  "LICENSE.txt",
+  "COPYING",
+  "COPYING.md",
+  "license",
+  "license.md",
+  "license.txt",
+  "copying",
+  "copying.md",
+];
 
 export const licenseRule: Rule = {
   id: "docs/license",

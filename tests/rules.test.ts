@@ -65,6 +65,11 @@ describe("licenseRule", () => {
     await expect(licenseRule.run({ root })).resolves.toMatchObject({ status: "pass" });
   });
 
+  it.each(["license", "license.md", "copying"])("passes for lowercase %s", async (file) => {
+    const root = await makeRepo({ [file]: "MIT" });
+    await expect(licenseRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+  });
+
   it("fails without a license", async () => {
     const root = await makeRepo({});
     await expect(licenseRule.run({ root })).resolves.toMatchObject({ status: "fail" });
