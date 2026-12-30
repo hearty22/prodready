@@ -177,7 +177,7 @@ The Action runs the standalone `dist/cli.js` bundle on Node 22, posts or updates
 | Rule                        | Category | Weight | Checks                                                                                                                        |
 | --------------------------- | -------- | -----: | ----------------------------------------------------------------------------------------------------------------------------- |
 | `docs/readme`               | Docs     |      8 | `README.md` exists and has content and a heading.                                                                             |
-| `docs/license`              | Docs     |      4 | A non-empty license file exists.                                                                                              |
+| `docs/license`              | Docs     |      4 | A non-empty root license file exists (uppercase or lowercase LICENSE/COPYING names).                                          |
 | `build/lockfile`            | Build    |      8 | Recognizes polyglot lockfiles (including Deno, Elixir, Dart, Gradle and CocoaPods); warns on same-ecosystem duplicates.       |
 | `build/ci`                  | Build    |     12 | A CI config exists (GitHub, GitLab, CircleCI, Azure, Bitbucket) and has an active test step.                                  |
 | `build/dockerignore`        | Build    |      4 | A `.dockerignore` covers every discovered Dockerfile and excludes existing `node_modules` and `.git`.                         |
