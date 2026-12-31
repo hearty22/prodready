@@ -11,6 +11,7 @@ const TEST_RUN_PATTERNS = [
   /\bcargo\s+(?:test|nextest)\b/,
   /\bgo\s+test\b/,
   /\bdotnet\s+test\b/i,
+  /\b(?:deno|swift)\s+test\b/,
   /\b(?:\.\/)?(?:mvn|mvnw)\s+[^\n]*\b(?:test|verify)\b/,
   /\b(?:\.\/)?(?:gradle|gradlew)\s+[^\n]*\b(?:test|check)\b/,
   /\b(?:bundle\s+exec\s+)?rake\s+test\b/,
