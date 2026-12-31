@@ -200,6 +200,100 @@ describe("ciRule", () => {
     await expect(ciRule.run({ root: bitbucket })).resolves.toMatchObject({ status: "pass" });
   });
 
+  describe.each(["deno test", "swift test"])("%s", (command) => {
+    it.each([
+      [
+        "GitHub Actions",
+        ".github/workflows/ci.yml",
+        `jobs:\n  test:\n    steps:\n      - run: ${command}\n`,
+      ],
+      ["GitLab CI", ".gitlab-ci.yml", `test_job:\n  script:\n    - ${command}\n`],
+      [
+        "CircleCI",
+        ".circleci/config.yml",
+        `version: 2.1\njobs:\n  test:\n    steps:\n      - run:\n          command: ${command}\n`,
+      ],
+      ["Azure Pipelines", "azure-pipelines.yml", `steps:\n  - script: ${command}\n`],
+      [
+        "Bitbucket Pipelines",
+        "bitbucket-pipelines.yml",
+        `pipelines:\n  default:\n    - step:\n        script:\n          - ${command}\n`,
+      ],
+    ])("passes as a test step in %s", async (_provider, file, content) => {
+      const root = await makeRepo({ [file]: content });
+      await expect(ciRule.run({ root })).resolves.toEqual({ status: "pass", findings: [] });
+    });
+
+    it("passes with arguments in a multi-line script", async () => {
+      const root = await makeRepo({
+        ".github/workflows/ci.yml": [
+          "jobs:",
+          "  test:",
+          "    steps:",
+          "      - run: |",
+          "          echo running tests",
+          `          ${command} --parallel`,
+        ].join("\n"),
+      });
+      await expect(ciRule.run({ root })).resolves.toMatchObject({ status: "pass" });
+    });
+
+    it("does not count commented-out commands, disabled steps, or disabled jobs", async () => {
+      const root = await makeRepo({
+        ".github/workflows/ci.yml": [
+          `# ${command}`,
+          "jobs:",
+          "  disabled:",
+          "    if: false",
+          "    steps:",
+          `      - run: ${command}`,
+          "  build:",
+          "    steps:",
+          "      - if: false",
+          `        run: ${command}`,
+          "      - run: |",
+          `          # ${command}`,
+          "          echo build",
+        ].join("\n"),
+      });
+      await expect(ciRule.run({ root })).resolves.toMatchObject({
+        status: "warn",
+        findings: [{ message: "CI exists but no active step runs tests." }],
+      });
+    });
+
+    it.each([
+      ["|| true", `      - run: ${command} || true`],
+      ["continue-on-error", `      - run: ${command}\n        continue-on-error: true`],
+    ])("warns when failures are ignored via %s", async (_name, step) => {
+      const root = await makeRepo({
+        ".github/workflows/ci.yml": `jobs:\n  test:\n    steps:\n${step}\n`,
+      });
+      await expect(ciRule.run({ root })).resolves.toMatchObject({
+        status: "warn",
+        findings: [{ message: "CI runs tests, but test failures are ignored." }],
+      });
+    });
+  });
+
+  it("does not count other deno and swift commands as test steps", async () => {
+    const root = await makeRepo({
+      ".github/workflows/ci.yml": [
+        "jobs:",
+        "  build:",
+        "    steps:",
+        "      - run: deno lint",
+        "      - run: deno task build",
+        "      - run: swift build",
+        "      - run: swift build --build-tests",
+      ].join("\n"),
+    });
+    await expect(ciRule.run({ root })).resolves.toMatchObject({
+      status: "warn",
+      findings: [{ message: "CI exists but no active step runs tests." }],
+    });
+  });
+
   it("fails on broken YAML syntax in CI workflow", async () => {
     const root = await makeRepo({
       ".github/workflows/ci.yml": "jobs:\n  test: [\n",
